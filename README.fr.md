@@ -1,0 +1,93 @@
+# ereader-reencode
+
+*[English version](README.md)*
+
+Une skill Claude, et le script autonome qui va avec, qui réencode les livres
+illustrés pour qu'une liseuse E Ink tourne les pages sans ramer. BD, mangas,
+albums jeunesse, documentaires illustrés : les livres qui font réfléchir la
+liseuse quatre secondes avant d'afficher quoi que ce soit.
+
+## Ce qui est contre-intuitif
+
+**Le goulot d'étranglement n'est pas la taille du fichier, c'est le coût de
+décodage par page.** Les deux tirent en sens inverse, et se tromper là-dessus
+annule tout le travail.
+
+Un fichier source est léger sur le disque *parce qu'il reporte le travail sur
+la liseuse*. Un scan d'Internet Archive fait tenir cinq mégapixels dans 17 Ko,
+en JPEG 2000, décodé par transformée en ondelettes, avec un masque JBIG2
+distinct à décoder et à composer par-dessus. La compression est spectaculaire.
+L'addition se paie à chaque tourne de page, sur un appareil au processeur lent.
+
+La sortie de cet outil est donc **souvent plus lourde sur le disque et trois à
+dix fois moins coûteuse à afficher** : du JPEG baseline, dimensionné à la
+dalle, un seul canal de gris quand le livre est réellement monochrome, aucun
+masque.
+
+D'où la seule chose à ne jamais faire : recompresser la sortie pour l'alléger.
+Cela remet le problème en place.
+
+## Trois sortes de livres, trois traitements
+
+Le script tranche lui-même et affiche son verdict avant de convertir, parce que
+les confondre casse des livres.
+
+| Verdict | Ce que c'est | Ce qui lui arrive |
+|---|---|---|
+| `OK` | Un livre en pages-images : album, BD, manga | Reconstruit en EPUB à mise en page fixe, une image par page |
+| `REFLOW` | Un EPUB redistribuable portant plusieurs images par document | Structure préservée, seules les images trop grandes sont réduites |
+| `TEXTE` | Un roman, images sous la moitié du fichier | **Copié tel quel, jamais réencodé** |
+
+Un roman transformé en images perd son texte, sa recherche, son dictionnaire et
+le réglage de la taille des polices, et gagne cinquante fois son poids. Si
+quelqu'un affirme que son roman rame, la cause est ailleurs : ce ne sont pas
+les EPUB de texte qui font ramer une liseuse E Ink.
+
+## Utiliser le script seul
+
+Il lui faut Pillow, plus PyMuPDF pour les PDF. Ni ImageMagick, ni poppler.
+
+```bash
+pip install pillow pymupdf
+python skills/ereader-reencode/scripts/reencode.py --list-devices
+python skills/ereader-reencode/scripts/reencode.py "livre.pdf" --device era-color --out reencode
+```
+
+Avec les métadonnées, pour une bibliothèque lisible sur l'appareil :
+
+```bash
+python skills/ereader-reencode/scripts/reencode.py "livre.pdf" \
+    --device inkpad-color-3 \
+    --title "Mon ballon" --author "Mario Ramos"
+```
+
+## Profils d'appareils
+
+Trois sont intégrés : PocketBook Era Color, Vivlio et PocketBook InkPad Color
+3, et le PocketBook Era monochrome. N'importe quelle autre dalle passe par
+`--width` et `--height`.
+
+Les profils portent la **résolution native noir et blanc** de la dalle, et
+[`references/devices.md`](skills/ereader-reencode/references/devices.md)
+explique pourquoi ce chiffre plutôt que celui de la couleur, et quel bug précis
+naît de l'erreur. Une page mise en page en 1264 × 1430 a déjà affiché un quart
+d'elle-même, parce que la liseuse travaillait contre la surface couleur, à
+moitié résolution.
+
+## L'installer comme skill
+
+```bash
+cp -R skills/ereader-reencode ~/.claude/skills/
+```
+
+Demandez ensuite à Claude de réencoder un livre, ou dites simplement qu'un
+livre rame sur votre liseuse, il déduira le reste.
+
+## Ce qu'il ne sait pas faire
+
+Rattraper un mauvais scan. Les pages de travers, les pages manquantes et le
+texte illisible restent exactement ce qu'ils étaient.
+
+## Licence
+
+[MIT](LICENSE).
