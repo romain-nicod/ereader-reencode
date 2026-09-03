@@ -90,4 +90,5 @@ texte illisible restent exactement ce qu'ils étaient.
 
 ## Licence
 
-[MIT](LICENSE).
+[CC BY 4.0](LICENSE). Réutilisez, adaptez, vendez ce que vous en tirez. Gardez
+le crédit visible, comme l'explique [`NOTICE`](NOTICE).

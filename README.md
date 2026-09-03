@@ -88,4 +88,5 @@ exactly as they were.
 
 ## Licence
 
-[MIT](LICENSE).
+[CC BY 4.0](LICENSE). Reuse it, adapt it, sell what you build with it. Keep
+the credit visible, as [`NOTICE`](NOTICE) explains.
