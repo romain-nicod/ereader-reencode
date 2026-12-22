@@ -90,5 +90,8 @@ texte illisible restent exactement ce qu'ils étaient.
 
 ## Licence
 
-[CC BY 4.0](LICENSE). Réutilisez, adaptez, vendez ce que vous en tirez. Gardez
-le crédit visible, comme l'explique [`NOTICE`](NOTICE).
+Le code est sous [GNU Affero General Public License, version 3](LICENSE)
+(AGPL-3.0-only, version 3 uniquement). Le texte du skill et les documents sont
+sous [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt). Quel fichier relève de quelle
+classe, le crédit à conserver et ce que les versions antérieures gardent comme
+licence sont écrits dans [`NOTICE`](NOTICE).
