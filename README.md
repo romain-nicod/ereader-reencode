@@ -88,5 +88,8 @@ exactly as they were.
 
 ## Licence
 
-[CC BY 4.0](LICENSE). Reuse it, adapt it, sell what you build with it. Keep
-the credit visible, as [`NOTICE`](NOTICE) explains.
+The code is under the [GNU Affero General Public License, version 3](LICENSE)
+(AGPL-3.0-only, version 3 only). The skill text and the documents are under
+[CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt). Which file is in which class, the
+credit to keep and what earlier versions stay under are written in
+[`NOTICE`](NOTICE).
