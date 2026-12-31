@@ -29,7 +29,14 @@ problem.
 2. **Look at what was given.** Report the classification before converting, so
    the user can correct you — especially any file detected as `text`.
 3. **Run the script**, one command per book when titles matter.
-4. **Report** the before/after table and hand back the files.
+4. **Read the QA verdict** (next section). Write to a temporary folder, and move
+   a book into the library only once it says `QA OK`.
+5. **Report** the before/after table with the QA verdict and its warnings, and
+   hand back the files.
+6. **After a copy to the reader**, compare the two folders with `--copied`.
+
+**Done when** the user confirmed the classification, every book appears in the before/after table
+with a `QA OK`, and every `TEXTE` file was copied verbatim.
 
 ```bash
 python scripts/reencode.py "book.pdf" --device era-color --out reencoded
@@ -40,6 +47,33 @@ python scripts/reencode.py "book.pdf" --device inkpad-color-3 \
 Requires **Pillow**, plus **PyMuPDF** (or pypdfium2, or pypdf) for PDFs. If a
 PDF backend is missing, install PyMuPDF — without one, only EPUBs can be
 processed.
+
+## 🔴 The QA pass, on every book
+
+`reencode.py` runs `scripts/verify.py` on each book it writes and exits with 1 if
+one fails. It cannot be switched off. Every check is a defect that really shipped:
+
+| Check | Defect it catches |
+|---|---|
+| page count, order and image against the source | 4 pages out of 43 in a reflowable album |
+| colour kept | a colour book turned grey on an assumption |
+| `viewBox` and `viewport` equal to the image | a quarter of the page on screen |
+| both dimensions within the panel | 2043 px tall pages on a 1680 px panel |
+| baseline JPEG, `mimetype` first and stored | slow pages, file rejected |
+| novel identical, reflowable text untouched | text lost, turned into images |
+
+```bash
+python scripts/reencode.py "book.pdf" --device era-color --out tmp --sheet tmp-qa
+python scripts/verify.py "book.pdf" "tmp/book.epub" --device era-color --sheet tmp-qa
+python scripts/verify.py --copied "/library/folder" "/Volumes/POCKETBOOK/folder"
+```
+
+- **Look at the contact sheet** (`--sheet`): source above, output below, largest
+  gap framed in red. The script measures; it does not see an unreadable page.
+- **`QA KO`**: do not deliver. Find the cause; never raise a threshold to pass.
+- **`!` is a warning to pass on**, such as a scan that is dark in the source.
+- **State the limit**: this proves the file, not how it looks on the device.
+- Do not import `reencode.py` from `verify.py`: a shared bug would pass its own test.
 
 ## 🔴 Three kinds of book, three treatments
 

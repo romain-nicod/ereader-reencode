@@ -45,7 +45,9 @@ les EPUB de texte qui font ramer une liseuse E Ink.
 
 ## Utiliser le script seul
 
-Il lui faut Pillow, plus PyMuPDF pour les PDF. Ni ImageMagick, ni poppler.
+Il lui faut Pillow, plus PyMuPDF pour les PDF. Pas d'ImageMagick. poppler est
+facultatif : s'il est installé, le contrôle décrit plus bas s'en sert pour
+afficher le PDF source indépendamment du convertisseur.
 
 ```bash
 pip install pillow pymupdf
@@ -60,6 +62,29 @@ python skills/ereader-reencode/scripts/reencode.py "livre.pdf" \
     --device inkpad-color-3 \
     --title "Mon ballon" --author "Mario Ramos"
 ```
+
+## Chaque livre est comparé à sa source
+
+Après chaque conversion, `reencode.py` lance `verify.py`, un script séparé qui
+ne partage aucun code avec le convertisseur. Il compare la sortie à la source
+page par page : nombre et ordre des pages, contenu, couleur, cadrage,
+dimensions, type de JPEG. Un roman doit ressortir identique. Chaque contrôle
+correspond à un défaut réellement survenu, comme un album réduit à 4 pages
+sur 43.
+
+Si un livre échoue, la commande le dit et sort avec le code 1. Le contrôle ne
+se désactive pas.
+
+```bash
+# écrire aussi une planche de contrôle, source en haut et sortie en bas
+python skills/ereader-reencode/scripts/reencode.py "livre.pdf" --device era-color --sheet qa
+# contrôler un livre converti plus tôt
+python skills/ereader-reencode/scripts/verify.py "livre.pdf" "reencoded/livre.epub" --device era-color
+# après la copie sur la liseuse, comparer les deux dossiers
+python skills/ereader-reencode/scripts/verify.py --copied "/bibliotheque/dossier" "/Volumes/LISEUSE/dossier"
+```
+
+Il prouve le fichier, pas le rendu sur l'appareil.
 
 ## Profils d'appareils
 

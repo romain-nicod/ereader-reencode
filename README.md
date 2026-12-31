@@ -43,7 +43,9 @@ Ink reader.
 
 ## Using the script on its own
 
-It needs Pillow, plus PyMuPDF for PDFs. No ImageMagick, no poppler.
+It needs Pillow, plus PyMuPDF for PDFs. No ImageMagick. poppler is optional:
+when it is installed, the check described below uses it to render the source PDF
+independently of the converter.
 
 ```bash
 pip install pillow pymupdf
@@ -58,6 +60,28 @@ python skills/ereader-reencode/scripts/reencode.py "book.pdf" \
     --device inkpad-color-3 \
     --title "Mon ballon" --author "Mario Ramos"
 ```
+
+## Every book is checked against its source
+
+After each conversion, `reencode.py` runs `verify.py`, a separate script that
+shares no code with the converter. It compares the output with the source page
+by page: page count and order, content, colour, framing, dimensions, JPEG type.
+A novel must come out identical. Each check stands for a defect that really
+happened, such as an album cut to 4 pages out of 43.
+
+If a book fails, the command says so and exits with 1. The check cannot be
+switched off.
+
+```bash
+# also write a contact sheet, source above and output below
+python skills/ereader-reencode/scripts/reencode.py "book.pdf" --device era-color --sheet qa
+# check a book converted earlier
+python skills/ereader-reencode/scripts/verify.py "book.pdf" "reencoded/book.epub" --device era-color
+# after copying to the reader, compare the two folders
+python skills/ereader-reencode/scripts/verify.py --copied "/library/folder" "/Volumes/READER/folder"
+```
+
+It proves the file, not how the page looks on the device.
 
 ## Device profiles
 

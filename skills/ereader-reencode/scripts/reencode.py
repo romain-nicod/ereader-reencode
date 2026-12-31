@@ -12,7 +12,7 @@ Source files are small because they push the work onto the reader: JPEG 2000
 with JBIG2 masks, or 2000 px JPEGs rescaled by a CSS transform. Output is often
 LARGER on disk and far cheaper to render. That trade is the whole point.
 """
-import argparse, io, os, re, shutil, sys, tempfile, unicodedata, uuid, zipfile
+import argparse, io, os, re, shutil, subprocess, sys, tempfile, unicodedata, uuid, zipfile
 from html import escape
 
 # --- Device profiles -------------------------------------------------------
@@ -417,6 +417,22 @@ def process(path, device, outdir, gray_mode, title=None, authors=None,
     return dst
 
 
+def verified(source, output, args):
+    """Run verify.py on the book just written. A separate process, so that the
+    checker shares nothing with the converter. There is no switch to skip it."""
+    cmd = [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                        "verify.py"),
+           source, output, "--device", args.device]
+    for name in ("width", "height"):
+        if getattr(args, name):
+            cmd += [f"--{name}", str(getattr(args, name))]
+    if args.gray == "yes":
+        cmd.append("--grey-ok")
+    if args.sheet:
+        cmd += ["--sheet", args.sheet]
+    return subprocess.run(cmd).returncode == 0
+
+
 def main():
     global QUALITY, SATURATE
     ap = argparse.ArgumentParser(description=__doc__,
@@ -434,6 +450,8 @@ def main():
     ap.add_argument("--author", action="append", default=[],
                     help="author; repeat for several")
     ap.add_argument("--publisher", default="")
+    ap.add_argument("--sheet", metavar="DIR",
+                    help="write a source/output contact sheet per book")
     ap.add_argument("--list-devices", action="store_true")
     a = ap.parse_args()
 
@@ -453,20 +471,27 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     prof = DEVICES[a.device]
     log(f"Cible : {prof['label']} — {prof['width']}x{prof['height']}\n")
-    done = 0
+    done, failed = 0, 0
     for p in a.inputs:
         if not os.path.isfile(p):
             log(f"  INTROUVABLE {p}")
+            failed += 1
             continue
         try:
             one = len(a.inputs) == 1
-            if process(p, a.device, a.out, a.gray,
-                       title=a.title if one else None,
-                       authors=a.author, publisher=a.publisher):
+            dst = process(p, a.device, a.out, a.gray,
+                          title=a.title if one else None,
+                          authors=a.author, publisher=a.publisher)
+            if dst and verified(p, dst, a):
                 done += 1
+            else:
+                failed += 1
         except Exception as e:
             log(f"  ECHEC      {os.path.basename(p)[:44]} : {str(e)[:90]}")
-    log(f"\n{done} livre(s) ecrit(s) dans {a.out}/")
+            failed += 1
+    log(f"\n{done} livre(s) ecrit(s) et verifie(s) dans {a.out}/")
+    if failed:
+        sys.exit(f"{failed} livre(s) en echec : ne pas les livrer")
 
 
 if __name__ == "__main__":
