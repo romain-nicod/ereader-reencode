@@ -17,7 +17,7 @@ import xml.etree.ElementTree as ET
 from urllib.parse import unquote
 
 try:
-    from PIL import Image, ImageChops, ImageDraw, ImageStat
+    from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageStat
 except ImportError:
     sys.exit("Pillow is required: pip install pillow")
 
@@ -26,6 +26,10 @@ PANELS = {"era-color": (1264, 1680), "inkpad-color-3": (1404, 1872),
 GREY_PANELS = {"era"}
 MAX_DIFF = 12       # mean grey-level gap, 0-255. Same page: under 7. Wrong page: 40+
 DARK = 95           # median page brightness under which text is hard on E Ink
+MIN_SHARP = 1.10    # edge strength, output over source at the same size. Plain resize:
+                    # 0.95-1.07 on 9 books (p'tits docs, Garfield); with the local
+                    # contrast: 1.14-2.04 on 16 (p'tits docs, C'est pas sorcier,
+                    # Pomelo, Garfield). Flat cartoon colour gains least.
 IMG = re.compile(r"\.(jpe?g|png|gif)$", re.I)
 
 
@@ -128,7 +132,52 @@ def check_image(im, label, panel, bad):
         bad.append(f"{label} en JPEG progressif, lent a decoder")
 
 
-def check_pages(source, book, panel, grey_ok, bad, warn):
+def check_frame(html, size, panel, label, bad):
+    """The page the reader fits to its screen: the image itself, or the panel's
+    proportions with the image centred. A page the size of a square image is
+    pinned to the top of the screen and leaves its whole empty band below."""
+    box = re.search(r'viewBox="0 0 (\d+) (\d+)"', html)
+    port = re.search(r"width=(\d+),\s*height=(\d+)", html)
+    if not box or not port or box.groups() != port.groups():
+        bad.append(f"{label} : viewBox et viewport absents ou differents, page mal cadree")
+        return
+    fw, fh = int(box[1]), int(box[2])
+    tag = re.search(r"<image\b[^>]*>", html)
+    if not tag:
+        bad.append(f"{label} : pas d'element <image> dans la page")
+        return
+    val = {}
+    for k in ("x", "y", "width", "height"):
+        m = re.search(rf'\s{k}="(-?\d+)"', tag[0])
+        if m:
+            val[k] = int(m[1])
+    w, h = size
+    if (val.get("width"), val.get("height")) != size:
+        bad.append(f"{label} : image declaree en {val.get('width')}x{val.get('height')},"
+                   f" fichier en {w}x{h}")
+    if abs(val.get("x", 0) - (fw - w) / 2) > 1 or abs(val.get("y", 0) - (fh - h) / 2) > 1:
+        bad.append(f"{label} : image decentree dans la page")
+    if fw > panel[0] or fh > panel[1]:
+        bad.append(f"{label} : page {fw}x{fh} plus grande que l'ecran")
+    if (fw, fh) != size and abs(fw * panel[1] - fh * panel[0]) > max(panel):
+        bad.append(f"{label} : page {fw}x{fh} ni a la taille de l'image"
+                   " ni aux proportions de l'ecran")
+
+
+def edges(im):
+    return ImageStat.Stat(im.convert("L").filter(ImageFilter.FIND_EDGES)).mean[0]
+
+
+def sharpness(pairs):
+    """Edge strength of the output over the source brought to the same size by
+    the same filter. About 1 for a plain resize; the local contrast that keeps
+    words set in colour readable on a Kaleido panel lifts it well above."""
+    return (sum(edges(out) for _, out in pairs)
+            / max(sum(edges(ref.convert("RGB").resize(out.size, Image.LANCZOS))
+                      for ref, out in pairs), 1e-6))
+
+
+def check_pages(source, book, panel, grey_ok, bad, warn, flat_ok=False):
     """A page-image book: every source page, in order, whole and in colour."""
     if source.lower().endswith(".pdf"):
         refs, engine = render_pdf(source)
@@ -145,7 +194,8 @@ def check_pages(source, book, panel, grey_ok, bad, warn):
         elif chars > 500:
             warn.append(f"{chars} caracteres de texte vivant dans la source, "
                         "verifier qu'ils se voient sur les pages")
-    out, sizes = [], []
+    out, sizes, full = [], [], {}
+    keep = {round(i * (len(book.spine) - 1) / 7) for i in range(8)}
     for n, doc in enumerate(book.spine, 1):
         if doc not in book.names:
             bad.append(f"p. {n} : document absent")
@@ -156,11 +206,9 @@ def check_pages(source, book, panel, grey_ok, bad, warn):
             continue
         im, html = book.open(pics[0]), book.html(doc)
         check_image(im, f"p. {n}", panel, bad)
-        for name, rx in (("viewBox", r'viewBox="0 0 (\d+) (\d+)"'),
-                         ("viewport", r"width=(\d+),\s*height=(\d+)")):
-            m = re.search(rx, html)
-            if not m or (int(m[1]), int(m[2])) != im.size:
-                bad.append(f"p. {n} : {name} different de l'image, page mal cadree")
+        check_frame(html, im.size, panel, f"p. {n}", bad)
+        if len(out) in keep:
+            full[len(out)] = im
         out.append(small(im))
         sizes.append(im.size)
     if len(out) != len(refs):
@@ -189,6 +237,16 @@ def check_pages(source, book, panel, grey_ok, bad, warn):
                     " textes a verifier sur la liseuse")
     worst = max(gaps, default=(0, 0))
     detail = f"{len(out)} p comparees ({engine}), ecart max {worst[0]:.1f} p. {worst[1] + 1}"
+    pairs = [(refs[i], im) for i, im in full.items()
+             if i < len(refs) and refs[i].width >= im.width]
+    if pairs:
+        sharp = sharpness(pairs)
+        detail += f", contraste x{sharp:.2f}"
+        if sharp < MIN_SHARP and not flat_ok:
+            bad.append(f"contraste local absent (x{sharp:.2f}) : les mots en couleur"
+                       " palissent sur une dalle Kaleido")
+    elif not flat_ok:
+        detail += ", contraste non mesure (source plus petite que la page)"
     return detail, list(zip(small_refs, out)), worst[1]
 
 
@@ -234,7 +292,7 @@ def write_sheet(pairs, worst, title, folder):
     return path
 
 
-def verify(source, output, panel, grey_ok, sheet=None):
+def verify(source, output, panel, grey_ok, sheet=None, flat_ok=False):
     bad, warn, detail = [], [], ""
     title = os.path.splitext(os.path.basename(output))[0]
     try:
@@ -251,7 +309,8 @@ def verify(source, output, panel, grey_ok, sheet=None):
                     and Epub(source).opf == book.opf
                     and set(Epub(source).spine) == set(book.spine))
             if fixed and not same:
-                detail, pairs, worst = check_pages(source, book, panel, grey_ok, bad, warn)
+                detail, pairs, worst = check_pages(source, book, panel, grey_ok, bad,
+                                                   warn, flat_ok)
                 if sheet and pairs:
                     detail += f", planche {write_sheet(pairs, worst, title, sheet)}"
             elif source.lower().endswith(".pdf"):
@@ -301,6 +360,8 @@ def main():
     ap.add_argument("--width", type=int)
     ap.add_argument("--height", type=int)
     ap.add_argument("--grey-ok", action="store_true", help="greyscale was asked for")
+    ap.add_argument("--flat-ok", action="store_true",
+                    help="local contrast was switched off on purpose (--contrast 0)")
     ap.add_argument("--sheet", metavar="DIR", help="write a source/output contact sheet")
     ap.add_argument("--copied", action="store_true",
                     help="compare two folders: the library and the reader")
@@ -309,7 +370,7 @@ def main():
         sys.exit(0 if check_copy(a.source, a.output) else 1)
     w, h = PANELS[a.device]
     ok = verify(a.source, a.output, (a.width or w, a.height or h),
-                a.grey_ok or a.device in GREY_PANELS, a.sheet)
+                a.grey_ok or a.device in GREY_PANELS, a.sheet, a.flat_ok)
     sys.exit(0 if ok else 1)
 
 

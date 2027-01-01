@@ -36,6 +36,7 @@ DEVICES = {
 
 QUALITY = 85
 SATURATE = 100          # >100 lifts a pale Kaleido palette, e.g. 125
+CONTRAST = 150          # unsharp mask on luminance, in percent; 0 switches it off
 
 
 def log(msg):
@@ -44,7 +45,7 @@ def log(msg):
 
 # --- Imaging ---------------------------------------------------------------
 try:
-    from PIL import Image, ImageEnhance
+    from PIL import Image, ImageEnhance, ImageFilter
 except ImportError:
     sys.exit("Pillow is required: pip install pillow")
 
@@ -60,12 +61,32 @@ def fit(img, box_w, box_h):
                       Image.LANCZOS)
 
 
+def local_contrast(img):
+    """Turn a difference of hue into a difference of light.
+
+    Picture documentaries set their keywords in white on a pastel ground, or in
+    orange on pale yellow: the words stand out by hue, barely by luminance. A
+    Kaleido panel shows colour at half resolution and washed out, so those
+    words fade on the device while they read fine on a computer. An unsharp
+    mask on the luminance alone rims light letters with a darker edge and
+    deepens coloured ones, without changing hue or the page's average
+    brightness. It runs after the resize, at the scale of the panel."""
+    if not CONTRAST:
+        return img
+    # threshold 4 leaves paper grain and flat tints alone: only edges move.
+    usm = ImageFilter.UnsharpMask(radius=3, percent=CONTRAST, threshold=4)
+    if img.mode == "L":
+        return img.filter(usm)
+    y, cb, cr = img.convert("YCbCr").split()
+    return Image.merge("YCbCr", (y.filter(usm), cb, cr)).convert("RGB")
+
+
 def save_jpeg(img, path, gray, box_w, box_h):
+    # Chroma stays subsampled (4:2:0, Pillow's default): the panel shows colour
+    # at half resolution anyway, and full chroma would cost decode time.
     img = fit(img, box_w, box_h)
-    if gray:
-        img = img.convert("L")
-    else:
-        img = img.convert("RGB")
+    img = local_contrast(img.convert("L") if gray else img.convert("RGB"))
+    if not gray:
         if SATURATE != 100:
             img = ImageEnhance.Color(img).enhance(SATURATE / 100)
     img.save(path, "JPEG", quality=QUALITY, optimize=True, progressive=False)
@@ -202,28 +223,41 @@ CSS = ("body, div, img, svg { margin:0; padding:0; border-width:0; }\n"
 
 # The image is carried by an SVG with a viewBox, so the reader fits it to the
 # page whatever its size. This is the comic-book EPUB technique, and the only
-# layout verified to display correctly end to end.
+# layout verified to display correctly end to end. The page (viewport and
+# viewBox) has the panel's proportions and the image sits centred in it: a page
+# the size of a square image is pinned to the top of the screen by the reader,
+# which leaves the whole empty band at the bottom.
 PAGE = """<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
 \t<head>
 \t\t<meta charset="utf-8"/>
-\t\t<meta content="width={w},height={h}" name="viewport"/>
+\t\t<meta content="width={fw},height={fh}" name="viewport"/>
 \t\t<title>{title} - {n}</title>
 \t\t<link href="css/style.css" rel="stylesheet" type="text/css"/>
 \t</head>
 \t<body>
 \t\t<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-\t\t     version="1.1" width="100%" height="100%" viewBox="0 0 {w} {h}"
+\t\t     version="1.1" width="100%" height="100%" viewBox="0 0 {fw} {fh}"
 \t\t     preserveAspectRatio="xMidYMid meet">
-\t\t\t<image width="{w}" height="{h}" xlink:href="image/{img}"/>
+\t\t\t<image x="{x}" y="{y}" width="{w}" height="{h}" xlink:href="image/{img}"/>
 \t\t</svg>
 \t</body>
 </html>
 """
 
 
-def write_epub(images, out_path, meta, gray, box_w, box_h):
+def frame(w, h, box_w, box_h):
+    """The page the reader fits to its screen: the image, widened or made taller
+    to the panel's proportions. Left alone when the shapes already agree."""
+    if abs(w * box_h - h * box_w) <= 0.02 * w * box_h:
+        return w, h
+    if w * box_h > h * box_w:               # wider than the panel
+        return w, round(w * box_h / box_w)
+    return round(h * box_w / box_h), h
+
+
+def write_epub(images, out_path, meta, grays, box_w, box_h):
     tmp = tempfile.mkdtemp()
     root = os.path.join(tmp, "epub")
     img_dir = os.path.join(root, "OEBPS", "image")
@@ -235,14 +269,16 @@ def write_epub(images, out_path, meta, gray, box_w, box_h):
     dims = []
     for i, im in enumerate(images, 1):
         name = f"page{i:03d}.jpg"
-        dims.append(save_jpeg(im, os.path.join(img_dir, name), gray, box_w, box_h))
+        dims.append(save_jpeg(im, os.path.join(img_dir, name), grays[i - 1],
+                              box_w, box_h))
     if not dims:
         raise RuntimeError("no pages produced")
 
-    for i, (w, h) in enumerate(dims, 1):
+    frames = [frame(w, h, box_w, box_h) for w, h in dims]
+    for i, ((w, h), (fw, fh)) in enumerate(zip(dims, frames), 1):
         open(os.path.join(root, "OEBPS", f"page{i:03d}.xhtml"), "w").write(
-            PAGE.format(w=w, h=h, img=f"page{i:03d}.jpg", n=i,
-                        title=escape(meta["title"])))
+            PAGE.format(w=w, h=h, fw=fw, fh=fh, x=(fw - w) // 2, y=(fh - h) // 2,
+                        img=f"page{i:03d}.jpg", n=i, title=escape(meta["title"])))
 
     uid = f"urn:uuid:{uuid.uuid4()}"
     items, spine = [], []
@@ -253,7 +289,7 @@ def write_epub(images, out_path, meta, gray, box_w, box_h):
         spine.append(f'    <itemref idref="x{i:03d}"/>')
     creators = "".join(f'\n    <dc:creator>{escape(a)}</dc:creator>'
                        for a in meta.get("authors", []))
-    orient = "landscape" if dims[0][0] > dims[0][1] else "portrait"
+    orient = "landscape" if frames[0][0] > frames[0][1] else "portrait"
     nl = chr(10)
     open(os.path.join(root, "OEBPS", "content.opf"), "w").write(f"""<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" xmlns:dc="http://purl.org/dc/elements/1.1/" unique-identifier="bookid" version="3.0">
@@ -406,14 +442,27 @@ def process(path, device, outdir, gray_mode, title=None, authors=None,
         log(f"  ECHEC      {title[:44]} : aucune page lisible")
         return None
 
-    gray = (gray_mode == "yes") or (
-        gray_mode == "auto" and (not prof["colour"] or is_monochrome(images)))
+    # Grey or colour is decided page by page: a black-and-white novel with one
+    # colour plate keeps the plate in colour (a sample of five pages had turned
+    # p. 92 of a novel grey), and a mostly grey book still saves two channels on
+    # every grey page.
+    if gray_mode == "yes" or (gray_mode == "auto" and not prof["colour"]):
+        grays = [True] * len(images)
+    elif gray_mode == "auto":
+        grays = [is_monochrome([im]) for im in images]
+    else:
+        grays = [False] * len(images)
     n, (w, h) = write_epub(images, dst, {
         "title": title, "authors": authors or [], "publisher": publisher},
-        gray, box_w, box_h)
+        grays, box_w, box_h)
     after = os.path.getsize(dst) / 1e6
+    colour = len(grays) - sum(grays)
+    grey = len(grays) - colour
+    kind = ("gris" if not colour else "couleur" if not grey
+            else f"couleur, {grey} p en gris" if colour >= grey
+            else f"gris, {colour} p en couleur")
     log(f"  OK         {title[:44]:46s} {before:6.1f} -> {after:5.1f} Mo  "
-        f"{n} p  {w}x{h}  {'gris' if gray else 'couleur'}")
+        f"{n} p  {w}x{h}  {kind}")
     return dst
 
 
@@ -428,13 +477,15 @@ def verified(source, output, args):
             cmd += [f"--{name}", str(getattr(args, name))]
     if args.gray == "yes":
         cmd.append("--grey-ok")
+    if not args.contrast:
+        cmd.append("--flat-ok")
     if args.sheet:
         cmd += ["--sheet", args.sheet]
     return subprocess.run(cmd).returncode == 0
 
 
 def main():
-    global QUALITY, SATURATE
+    global QUALITY, SATURATE, CONTRAST
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("inputs", nargs="*")
@@ -444,6 +495,9 @@ def main():
     ap.add_argument("--quality", type=int, default=QUALITY)
     ap.add_argument("--saturate", type=int, default=SATURATE,
                     help="e.g. 125 to lift a pale Kaleido palette")
+    ap.add_argument("--contrast", type=int, default=CONTRAST,
+                    help="local contrast on luminance, in percent, so that words "
+                         "set in colour stay readable on a Kaleido panel; 0 = off")
     ap.add_argument("--width", type=int, help="override the profile's width")
     ap.add_argument("--height", type=int, help="override the profile's height")
     ap.add_argument("--title", help="override the title (single input only)")
@@ -462,7 +516,7 @@ def main():
     if a.device not in DEVICES:
         sys.exit(f"unknown device '{a.device}'. Run --list-devices.")
 
-    QUALITY, SATURATE = a.quality, a.saturate
+    QUALITY, SATURATE, CONTRAST = a.quality, a.saturate, a.contrast
     if a.width:
         DEVICES[a.device]["width"] = a.width
     if a.height:

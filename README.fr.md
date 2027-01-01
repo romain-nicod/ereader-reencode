@@ -43,6 +43,19 @@ le réglage de la taille des polices, et gagne cinquante fois son poids. Si
 quelqu'un affirme que son roman rame, la cause est ailleurs : ce ne sont pas
 les EPUB de texte qui font ramer une liseuse E Ink.
 
+## Deux choses dont la dalle a besoin
+
+- **Les mots en couleur.** Les documentaires illustrés impriment leurs mots-clés
+  en blanc sur un aplat pastel ou en orange sur jaune pâle : ils ne ressortent
+  que par la teinte, et une dalle Kaleido délave la teinte. Le convertisseur
+  ajoute du contraste local sur la seule luminance, qui cerne les lettres
+  claires et fonce les lettres colorées sans changer les couleurs
+  (`--contrast 150` par défaut, `0` pour l'éteindre).
+- **Les pages centrées.** Une page dont la forme diffère de celle de l'écran,
+  comme un documentaire carré sur un écran 3:4, est cadrée aux proportions de
+  l'écran, l'image au milieu, au lieu d'être calée en haut avec toute la bande
+  vide en dessous.
+
 ## Utiliser le script seul
 
 Il lui faut Pillow, plus PyMuPDF pour les PDF. Pas d'ImageMagick. poppler est
@@ -68,7 +81,8 @@ python skills/ereader-reencode/scripts/reencode.py "livre.pdf" \
 Après chaque conversion, `reencode.py` lance `verify.py`, un script séparé qui
 ne partage aucun code avec le convertisseur. Il compare la sortie à la source
 page par page : nombre et ordre des pages, contenu, couleur, cadrage,
-dimensions, type de JPEG. Un roman doit ressortir identique. Chaque contrôle
+dimensions, type de JPEG, et le contraste local qui garde lisibles les mots en
+couleur. Un roman doit ressortir identique. Chaque contrôle
 correspond à un défaut réellement survenu, comme un album réduit à 4 pages
 sur 43.
 

@@ -41,6 +41,18 @@ font size control, and gains fifty times its weight. If someone insists their
 novel is slow, the cause is somewhere else: text EPUBs are not what stalls an E
 Ink reader.
 
+## Two things the panel needs
+
+- **Words set in colour.** Picture documentaries print their keywords in white
+  on a pastel ground or in orange on pale yellow: they stand out by hue alone,
+  and a Kaleido panel washes hue out. The converter adds local contrast to the
+  luminance only, which rims light letters and deepens coloured ones without
+  changing the colours (`--contrast 150` by default, `0` to switch it off).
+- **Pages centred.** A page whose shape differs from the panel's, such as a
+  square documentary on a 3:4 screen, is framed to the panel's proportions with
+  the image in the middle, instead of being pinned to the top with the whole
+  empty band below.
+
 ## Using the script on its own
 
 It needs Pillow, plus PyMuPDF for PDFs. No ImageMagick. poppler is optional:
@@ -65,7 +77,8 @@ python skills/ereader-reencode/scripts/reencode.py "book.pdf" \
 
 After each conversion, `reencode.py` runs `verify.py`, a separate script that
 shares no code with the converter. It compares the output with the source page
-by page: page count and order, content, colour, framing, dimensions, JPEG type.
+by page: page count and order, content, colour, framing, dimensions, JPEG type,
+and the local contrast that keeps words set in colour readable.
 A novel must come out identical. Each check stands for a defect that really
 happened, such as an album cut to 4 pages out of 43.
 
