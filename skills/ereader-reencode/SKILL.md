@@ -57,7 +57,9 @@ one fails. It cannot be switched off. Every check is a defect that really shippe
 |---|---|
 | page count, order and image against the source | 4 pages out of 43 in a reflowable album |
 | colour kept | a colour book turned grey on an assumption |
-| `viewBox` and `viewport` equal to the image | a quarter of the page on screen |
+| `viewBox` equal to `viewport`, image declared at its real size | a quarter of the page on screen |
+| page in the panel's proportions, image centred | square pages pinned to the top, white band below |
+| edges stronger than the source's at the same size | keywords set in colour fading on a Kaleido panel |
 | both dimensions within the panel | 2043 px tall pages on a 1680 px panel |
 | baseline JPEG, `mimetype` first and stored | slow pages, file rejected |
 | novel identical, reflowable text untouched | text lost, turned into images |
@@ -111,6 +113,11 @@ what stalls an E Ink reader.
 
 - **Pale colours?** A Kaleido panel renders colour at half resolution and looks
   washed out. Try `--saturate 125` and compare on the device.
+- **Keywords in colour fading?** Picture documentaries set keywords in white on
+  pastel or in orange on pale yellow: they differ from the page by hue, and a
+  Kaleido panel washes hue out. Local contrast on luminance is on by default
+  (`--contrast 150`); `--contrast 0` switches it off, and `verify.py` then
+  accepts a flat page. It costs about a quarter more on disk, not in pixels.
 - **Too heavy?** `--quality 78` (default 85) is the first lever. Comics are the
   bulk of any library.
 - **Filenames with accents**: matching is normalised (NFC/NFD), because macOS
@@ -125,5 +132,7 @@ what stalls an E Ink reader.
 - **Large files may not survive upload.** A 74 MB comic scan will likely exceed
   the attachment limit. Ask the user to run the script locally in that case —
   it is standalone and needs only Pillow and PyMuPDF.
+- **Local contrast is not measured for a PDF**: its reference pages are rendered
+  at 72 dpi, smaller than the output, so `verify.py` says "contraste non mesure".
 - The script **cannot fix a bad scan**: crooked pages, missing pages or unreadable
   text in the source stay that way.
