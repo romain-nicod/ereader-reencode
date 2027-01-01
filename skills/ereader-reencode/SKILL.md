@@ -104,7 +104,8 @@ what stalls an E Ink reader.
   manga page came out 2043 px tall on a 1680 px panel, wasting a quarter of the
   decoded pixels and 26 MB.
 - **Keep colour** unless the panel is monochrome or the book measurably is.
-  `--gray auto` measures it. Do not assume.
+  `--gray auto` measures it, page by page: a grey novel keeps its colour
+  plates. Do not assume.
 - **Never modify the originals.** Output goes to a separate directory.
 - **`mimetype` first and uncompressed** in the zip, or readers reject the file.
   The script handles this — do not rebuild the archive by hand.

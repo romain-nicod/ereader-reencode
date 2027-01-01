@@ -257,7 +257,7 @@ def frame(w, h, box_w, box_h):
     return round(h * box_w / box_h), h
 
 
-def write_epub(images, out_path, meta, gray, box_w, box_h):
+def write_epub(images, out_path, meta, grays, box_w, box_h):
     tmp = tempfile.mkdtemp()
     root = os.path.join(tmp, "epub")
     img_dir = os.path.join(root, "OEBPS", "image")
@@ -269,7 +269,8 @@ def write_epub(images, out_path, meta, gray, box_w, box_h):
     dims = []
     for i, im in enumerate(images, 1):
         name = f"page{i:03d}.jpg"
-        dims.append(save_jpeg(im, os.path.join(img_dir, name), gray, box_w, box_h))
+        dims.append(save_jpeg(im, os.path.join(img_dir, name), grays[i - 1],
+                              box_w, box_h))
     if not dims:
         raise RuntimeError("no pages produced")
 
@@ -441,14 +442,27 @@ def process(path, device, outdir, gray_mode, title=None, authors=None,
         log(f"  ECHEC      {title[:44]} : aucune page lisible")
         return None
 
-    gray = (gray_mode == "yes") or (
-        gray_mode == "auto" and (not prof["colour"] or is_monochrome(images)))
+    # Grey or colour is decided page by page: a black-and-white novel with one
+    # colour plate keeps the plate in colour (a sample of five pages had turned
+    # p. 92 of a novel grey), and a mostly grey book still saves two channels on
+    # every grey page.
+    if gray_mode == "yes" or (gray_mode == "auto" and not prof["colour"]):
+        grays = [True] * len(images)
+    elif gray_mode == "auto":
+        grays = [is_monochrome([im]) for im in images]
+    else:
+        grays = [False] * len(images)
     n, (w, h) = write_epub(images, dst, {
         "title": title, "authors": authors or [], "publisher": publisher},
-        gray, box_w, box_h)
+        grays, box_w, box_h)
     after = os.path.getsize(dst) / 1e6
+    colour = len(grays) - sum(grays)
+    grey = len(grays) - colour
+    kind = ("gris" if not colour else "couleur" if not grey
+            else f"couleur, {grey} p en gris" if colour >= grey
+            else f"gris, {colour} p en couleur")
     log(f"  OK         {title[:44]:46s} {before:6.1f} -> {after:5.1f} Mo  "
-        f"{n} p  {w}x{h}  {'gris' if gray else 'couleur'}")
+        f"{n} p  {w}x{h}  {kind}")
     return dst
 
 

@@ -26,8 +26,10 @@ PANELS = {"era-color": (1264, 1680), "inkpad-color-3": (1404, 1872),
 GREY_PANELS = {"era"}
 MAX_DIFF = 12       # mean grey-level gap, 0-255. Same page: under 7. Wrong page: 40+
 DARK = 95           # median page brightness under which text is hard on E Ink
-MIN_SHARP = 1.15    # edge strength, output over source at the same size. Plain resize:
-                    # 0.95-1.07 on 7 books; with the local contrast: 1.25-2.1
+MIN_SHARP = 1.10    # edge strength, output over source at the same size. Plain resize:
+                    # 0.95-1.07 on 9 books (p'tits docs, Garfield); with the local
+                    # contrast: 1.14-2.04 on 16 (p'tits docs, C'est pas sorcier,
+                    # Pomelo, Garfield). Flat cartoon colour gains least.
 IMG = re.compile(r"\.(jpe?g|png|gif)$", re.I)
 
 
